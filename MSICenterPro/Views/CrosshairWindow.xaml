@@ -1,0 +1,17 @@
+<Window x:Class="MSICenterPro.Views.CrosshairWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="120" Height="120"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        Focusable="False" IsHitTestVisible="False" ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
+        UseLayoutRounding="True">
+    <Grid IsHitTestVisible="False">
+        <!-- dark underlay for visibility on bright scenes -->
+        <Path Data="M42,60 H56 M64,60 H78 M60,42 V56 M60,64 V78"
+              Stroke="#B0000000" StrokeThickness="4" StrokeLineJoin="Miter" />
+        <Path Data="M42,60 H56 M64,60 H78 M60,42 V56 M60,64 V78"
+              Stroke="#FFFFFFFF" StrokeThickness="2" StrokeLineJoin="Miter" />
+    </Grid>
+</Window>

@@ -71,7 +71,8 @@
                             </StackPanel>
                             <ToggleButton Grid.Column="2" VerticalAlignment="Center"
                                           Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                          IsChecked="{Binding Settings.WinFnSwap, Mode=TwoWay}" />
+                                          IsChecked="{Binding Settings.WinFnSwap, Mode=TwoWay}"
+                                          IsEnabled="{Binding WinFnSwapSupported}" />
                         </Grid>
                     </StackPanel>
                 </materialDesign:Card>
@@ -99,7 +100,8 @@
                             </StackPanel>
                             <ToggleButton Grid.Column="2" VerticalAlignment="Center"
                                           Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                          IsChecked="{Binding Settings.OverDrive, Mode=TwoWay}" />
+                                          IsChecked="{Binding Settings.OverDrive, Mode=TwoWay}"
+                                          IsEnabled="{Binding OverDriveSupported}" />
                         </Grid>
 
                         <Border Height="1" Margin="54,0,20,0" Opacity="0.2"
@@ -144,7 +146,8 @@
                             </StackPanel>
                             <ToggleButton Grid.Column="2" VerticalAlignment="Center"
                                           Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                          IsChecked="{Binding Settings.Hdr, Mode=TwoWay}" />
+                                          IsChecked="{Binding Settings.Hdr, Mode=TwoWay}"
+                                          IsEnabled="{Binding HdrSupported}" />
                         </Grid>
 
                         <Border Height="1" Margin="54,0,20,0" Opacity="0.2"
@@ -168,7 +171,8 @@
                             </StackPanel>
                             <ToggleButton Grid.Column="2" VerticalAlignment="Center"
                                           Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                          IsChecked="{Binding Settings.PowerSaving, Mode=TwoWay}" />
+                                          IsChecked="{Binding Settings.PowerSaving, Mode=TwoWay}"
+                                          IsEnabled="{Binding PowerSavingSupported}" />
                         </Grid>
                     </StackPanel>
                 </materialDesign:Card>
@@ -196,7 +200,8 @@
                             </StackPanel>
                             <ToggleButton Grid.Column="2" VerticalAlignment="Center"
                                           Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                          IsChecked="{Binding Settings.UsbPowerShare, Mode=TwoWay}" />
+                                          IsChecked="{Binding Settings.UsbPowerShare, Mode=TwoWay}"
+                                          IsEnabled="{Binding UsbPowerShareSupported}" />
                         </Grid>
 
                         <Border Height="1" Margin="54,0,20,0" Opacity="0.2"
@@ -219,6 +224,7 @@
                             </StackPanel>
                             <ComboBox Grid.Column="2" Width="150" VerticalAlignment="Center"
                                       Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                                      IsEnabled="{Binding PowerOptionsSupported}"
                                       SelectedIndex="{Binding Settings.SleepModeIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="睡眠" />
                                 <ComboBoxItem Content="休眠" />
@@ -244,6 +250,7 @@
                             </StackPanel>
                             <ComboBox Grid.Column="2" Width="210" VerticalAlignment="Center"
                                       Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                                      IsEnabled="{Binding PowerOptionsSupported}"
                                       SelectedIndex="{Binding Settings.LidActionIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="预设" />
                                 <ComboBoxItem Content="睡眠" />

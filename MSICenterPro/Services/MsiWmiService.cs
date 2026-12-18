@@ -1,4 +1,5 @@
 using System.Management;
+using Microsoft.Win32;
 
 namespace MSICenterPro.Services;
 
@@ -12,6 +13,11 @@ namespace MSICenterPro.Services;
 ///   EC 0xD4 (Set_Data 212)  fan flag byte: bit7 = custom curve active,
 ///                           bit4 = silent(quiet) flag; read via Get_AP(1)
 ///   EC 0x98 (Set_Data 152)  cooler boost: bit7 = on; read via Get_Thermal(3)
+///   EC 0xD1 (Set_Data 209)  graphics switch request bits 0-1; read via Get_AP(0)
+///   EC 0xE8 (Set_Data 232)  Fn/Win swap: bit4 = swapped
+///   EC 0x2E (Set_Data 46)   device state: bit1 webcam, bit4 panel OD on, bit6 GPU discrete
+///   EC 0x2F (Set_Data 47)   device flags: bit2 USB power share, bit4 OD support, bit6 GPU switch support
+///   EC 0xD0 (Set_Data 208)  panel/HDR flags: bit1 HDR support, bit2 HDR pin state
 /// </summary>
 public sealed class MsiWmiService
 {
@@ -158,6 +164,54 @@ public sealed class MsiWmiService
         return (r![1] & 0x80) != 0;
     }
 
+    /// <summary>
+    /// Current display mode ("VGA_Type"): Get_Device(1).Data[0] bit6 (EC 0x2E).
+    /// true = 独显直连 (Discrete/MUX), false = 混合输出 (MSHybrid).
+    /// </summary>
+    public bool? ReadGpuDiscrete()
+    {
+        var r = Invoke("Get_Device", 1);
+        if (!Ok(r, 2)) return null;
+        return (r![1] & 0x40) != 0;
+    }
+
+    /// <summary>
+    /// GPU switch support: MSI Center's registry cache when present, otherwise
+    /// Get_Device(1).Data[1] bit6 (EC 0x2F) hardware capability bit.
+    /// </summary>
+    public bool? ReadGpuSwitchSupported()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\WOW6432Node\MSI\MSI Center\Component\Base Module\GeneralSetting");
+            if (key?.GetValue("GPU_Switch_Support") is int v) return v != 0;
+            if (key?.GetValue("GPU_Switch_Supporttest") is string s)
+                return string.Equals(s, "Supported", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            // fall through to the EC capability bit
+        }
+
+        var r = Invoke("Get_Device", 1);
+        if (!Ok(r, 3)) return null;
+        return (r![2] & 0x40) != 0;
+    }
+
+    /// <summary>
+    /// Official "GraphicsSwithc" request: pulse EC 0xD1 bit0. The firmware applies
+    /// the new display mode on the next boot.
+    /// </summary>
+    public bool RequestGpuModeToggle()
+    {
+        var r = Invoke("Get_AP", 0);
+        if (!Ok(r, 3)) return false;
+        byte b = (byte)(r![2] & ~0x03);
+        b |= 0x01;
+        return SetData(209, b);
+    }
+
     public string? ReadEcVersion()
     {
         var r = InvokeNoArg("Get_EC");
@@ -243,5 +297,202 @@ public sealed class MsiWmiService
         byte b = r![1];
         b = on ? (byte)(b | 0x80) : (byte)(b & 0x7F);
         return SetData(152, b);
+    }
+
+    // ---------- general settings (WMI2) ----------
+
+    /// <summary>Reads a single EC RAM byte through Get_Data(offset).</summary>
+    public byte? ReadEcByte(int offset)
+    {
+        var r = Invoke("Get_Data", offset);
+        if (!Ok(r, 2)) return null;
+        return r![1];
+    }
+
+    /// <summary>Fn/Win key swap: bit4 of EC 0xE8.</summary>
+    public bool? ReadFnWinSwap()
+    {
+        var b = ReadEcByte(0xE8);
+        if (b is null) return null;
+        return (b.Value & 0x10) != 0;
+    }
+
+    public bool SetFnWinSwap(bool swapped)
+    {
+        LastError = null;
+        var cur = ReadEcByte(0xE8);
+        if (cur is null)
+        {
+            LastError = "无法读取 EC 0xE8";
+            return false;
+        }
+
+        byte value = (byte)(swapped ? (cur.Value | 0x10) : (cur.Value & ~0x10));
+        if (!SetData(0xE8, value))
+        {
+            LastError = "无法写入 EC 0xE8";
+            return false;
+        }
+
+        var read = ReadEcByte(0xE8);
+        if (read is null || ((read.Value & 0x10) != 0) != swapped)
+        {
+            LastError = "EC 0xE8 回读与目标状态不一致";
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Display overdrive (Panel OD): Get_Device(1) returns EC 0x2E (Data[0]),
+    /// EC 0x2F (Data[1]) and EC 0x2C (Data[2]). OD state is bit4 of 0x2E,
+    /// panel OD support is bit4 of 0x2F.
+    /// </summary>
+    public (bool Supported, bool Enabled)? ReadOverDrive()
+    {
+        var r = Invoke("Get_Device", 1);
+        if (!Ok(r, 4)) return null;
+        return ((r![2] & 0x10) != 0, (r[1] & 0x10) != 0);
+    }
+
+    public bool SetOverDrive(bool on)
+    {
+        LastError = null;
+        var state = ReadOverDrive();
+        if (state is null)
+        {
+            LastError = "无法读取 EC 显示设置";
+            return false;
+        }
+        if (!state.Value.Supported)
+        {
+            LastError = "当前机型/面板不支持显示器响应速度调节";
+            return false;
+        }
+
+        var r = Invoke("Get_Device", 1);
+        if (!Ok(r, 2))
+        {
+            LastError = "无法读取 EC 显示设置";
+            return false;
+        }
+
+        byte value = (byte)(on ? (r![1] | 0x10) : (r![1] & ~0x10));
+        if (!SetData(0x2E, value))
+        {
+            LastError = "无法写入 EC 0x2E";
+            return false;
+        }
+
+        var check = ReadOverDrive();
+        if (check is null || check.Value.Enabled != on)
+        {
+            LastError = "EC 0x2E 回读与目标状态不一致";
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// USB power share (QC/off-charge): bit2 of EC 0x2F, read through
+    /// Get_Device(1).Data[1]. Supported flag is taken from MSI Center's
+    /// USBsup registry hint when present, otherwise assumed supported
+    /// when the EC block responds.
+    /// </summary>
+    public (bool Supported, bool Enabled)? ReadUsbPowerShare()
+    {
+        var r = Invoke("Get_Device", 1);
+        if (!Ok(r, 4)) return null;
+        int? hint = ReadGeneralSettingDword("USBsup");
+        bool supported = hint != 0;
+        return (supported, (r![2] & 0x04) != 0);
+    }
+
+    public bool SetUsbPowerShare(bool on)
+    {
+        LastError = null;
+        var state = ReadUsbPowerShare();
+        if (state is null)
+        {
+            LastError = "无法读取 EC 0x2F";
+            return false;
+        }
+        if (!state.Value.Supported)
+        {
+            LastError = "当前机型不支持 USB 电源共享";
+            return false;
+        }
+
+        var r = Invoke("Get_Device", 1);
+        if (!Ok(r, 4))
+        {
+            LastError = "无法读取 EC 0x2F";
+            return false;
+        }
+
+        byte value = (byte)(on ? (r![2] | 0x04) : (r![2] & ~0x04));
+        if (!SetData(0x2F, value))
+        {
+            LastError = "无法写入 EC 0x2F";
+            return false;
+        }
+
+        var check = ReadUsbPowerShare();
+        if (check is null || check.Value.Enabled != on)
+        {
+            LastError = "EC 0x2F 回读与目标状态不一致";
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Panel HDR capability flag: bit1 of EC 0xD0.</summary>
+    public bool? ReadHdrSupport()
+    {
+        var b = ReadEcByte(0xD0);
+        if (b is null) return null;
+        return (b.Value & 0x02) != 0;
+    }
+
+    /// <summary>HDR panel pin state: bit2 of EC 0xD0 (1 = HDR, 0 = SDR).</summary>
+    public bool SetHdrPin(bool hdrOn)
+    {
+        LastError = null;
+        var b = ReadEcByte(0xD0);
+        if (b is null)
+        {
+            LastError = "无法读取 EC 0xD0";
+            return false;
+        }
+
+        byte value = (byte)(hdrOn ? (b.Value | 0x04) : (b.Value & ~0x04));
+        if (!SetData(0xD0, value))
+        {
+            LastError = "无法写入 EC 0xD0";
+            return false;
+        }
+
+        var read = ReadEcByte(0xD0);
+        if (read is null || ((read.Value & 0x04) != 0) != hdrOn)
+        {
+            LastError = "EC 0xD0 回读与目标状态不一致";
+            return false;
+        }
+        return true;
+    }
+
+    private static int? ReadGeneralSettingDword(string name)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\WOW6432Node\MSI\MSI Center\Component\Base Module\GeneralSetting");
+            if (key?.GetValue(name) is int v) return v;
+        }
+        catch
+        {
+            // hint is optional
+        }
+        return null;
     }
 }

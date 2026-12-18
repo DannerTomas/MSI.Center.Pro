@@ -23,6 +23,8 @@ public partial class MainWindow : Window
         _vm = new MainViewModel();
         DataContext = _vm;
 
+        _vm.Performance.ConfirmGpuSwitch = ConfirmGpuSwitchAsync;
+
         Snackbar.MessageQueue = new SnackbarMessageQueue(TimeSpan.FromSeconds(3));
 
         _vm.ToastRequested += PlayToast;
@@ -36,7 +38,11 @@ public partial class MainWindow : Window
             // native ones; the margin keeps the client exactly inside the work area
             RootGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(8) : new Thickness(0);
         };
-        Closed += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
+        Closed += (_, _) =>
+        {
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            _vm.Settings.Shutdown();
+        };
     }
 
     // ---------- navigation ----------
@@ -99,6 +105,60 @@ public partial class MainWindow : Window
         pulse.KeyFrames.Add(new EasingDoubleKeyFrame(1,
             KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340)), ease));
         RootGrid.BeginAnimation(OpacityProperty, pulse);
+    }
+
+    // ---------- GPU mode confirmation dialog ----------
+
+    private async Task<bool> ConfirmGpuSwitchAsync(string title, string message)
+    {
+        var panel = new StackPanel { Width = 380, Margin = new Thickness(20, 16, 20, 12) };
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 14, 0, 0),
+            Opacity = 0.8
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 24, 0, 0)
+        };
+
+        var cancel = new Button
+        {
+            Content = "取消",
+            Style = (Style)FindResource("MaterialDesignFlatButton"),
+            Command = DialogHost.CloseDialogCommand,
+            CommandParameter = "cancel",
+            Margin = new Thickness(0, 0, 8, 0),
+            FocusVisualStyle = null
+        };
+        var confirm = new Button
+        {
+            Content = "确认切换",
+            Style = (Style)FindResource("MaterialDesignFlatButton"),
+            Command = DialogHost.CloseDialogCommand,
+            CommandParameter = "confirm",
+            FocusVisualStyle = null
+        };
+        confirm.SetResourceReference(ForegroundProperty, "App.AccentText");
+
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        panel.Children.Add(buttons);
+
+        object? result = await DialogHost.Show(panel, "RootDialog");
+        return result as string == "confirm";
     }
 
     // ---------- snackbar ----------

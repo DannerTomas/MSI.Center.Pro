@@ -75,6 +75,8 @@ public partial class App : Application
 
             bool? boost0 = wmi.ReadCoolerBoost();
             L("cooler-boost(before): " + (boost0?.ToString() ?? "null"));
+            L("gpu-discrete: " + (wmi.ReadGpuDiscrete()?.ToString() ?? "null"));
+            L("gpu-switch-supported: " + (wmi.ReadGpuSwitchSupported()?.ToString() ?? "null"));
             L("scenario(before): " + (wmi.ReadCurrentScenario()?.ToString() ?? "null"));
 
             L("-- apply Game --");
@@ -89,17 +91,7 @@ public partial class App : Application
             L("shift: " + Hex(wmi.ReadShiftByte()) + " fanflag: " + Hex(wmi.ReadFanFlagByte())
               + " scenario: " + wmi.ReadCurrentScenario());
 
-            L("-- cooler boost on --");
-            L("write ok: " + wmi.SetCoolerBoost(true));
-            Thread.Sleep(500);
-            L("cooler-boost(read): " + (wmi.ReadCoolerBoost()?.ToString() ?? "null"));
-
-            L("-- cooler boost off --");
-            L("write ok: " + wmi.SetCoolerBoost(false));
-            Thread.Sleep(500);
-            L("cooler-boost(read): " + (wmi.ReadCoolerBoost()?.ToString() ?? "null"));
-
-            L("-- restore Balance + original cooler boost --");
+            L("-- restore Balance --");
             L("write ok: " + wmi.ApplyScenario(ScenarioKind.Balance));
             if (boost0 == true) wmi.SetCoolerBoost(true);
             Thread.Sleep(500);

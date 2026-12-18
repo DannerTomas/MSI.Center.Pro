@@ -13,6 +13,11 @@ public class PerformanceViewModel : ObservableObject
     private bool _firstLoad = true;
     private bool _coolerBoost;
     private bool _coolerBoostSyncing;
+    private bool? _gpuDiscrete;
+    private bool? _gpuSupported;
+    private bool _gpuPending;
+    private bool _gpuBusy;
+    private string _gpuStatusText = "正在检测...";
 
     public PerformanceViewModel()
     {
@@ -36,10 +41,13 @@ public class PerformanceViewModel : ObservableObject
         {
             var kind = _wmi.ReadCurrentScenario();
             bool? boost = _wmi.ReadCoolerBoost();
+            bool? gpuDiscrete = _wmi.ReadGpuDiscrete();
+            bool? gpuSupported = _wmi.ReadGpuSwitchSupported();
             _dispatcher.BeginInvoke(() =>
             {
                 if (kind is { } k) ApplySelected(k);
                 if (boost is { } b) SetCoolerBoostSilently(b);
+                ApplyGpuState(gpuDiscrete, gpuSupported);
             });
         });
     }
@@ -106,6 +114,114 @@ public class PerformanceViewModel : ObservableObject
                 }
             });
         });
+    }
+
+    // ---------- GPU mode switch ----------
+
+    /// <summary>Direct-select chip: 混合输出 (MSHybrid).</summary>
+    public bool GpuHybridSelected
+    {
+        get => _gpuDiscrete == false;
+        set { if (value) SelectGpuMode(discrete: false); }
+    }
+
+    /// <summary>Direct-select chip: 独显直连 (Discrete/MUX).</summary>
+    public bool GpuDiscreteSelected
+    {
+        get => _gpuDiscrete == true;
+        set { if (value) SelectGpuMode(discrete: true); }
+    }
+
+    public bool GpuSwitchEnabled => _gpuSupported == true && !_gpuBusy;
+
+    public string GpuStatusText
+    {
+        get => _gpuStatusText;
+        private set => Set(ref _gpuStatusText, value);
+    }
+
+    private void SelectGpuMode(bool discrete)
+    {
+        if (_gpuBusy || _gpuSupported != true) return;
+        if ((_gpuDiscrete == true) == discrete) return;
+        _ = ConfirmAndSwitchAsync(discrete);
+    }
+
+    private async Task ConfirmAndSwitchAsync(bool discrete)
+    {
+        if (_gpuBusy) return;
+        _gpuBusy = true;
+        NotifyGpuChanged();
+        try
+        {
+            if (ConfirmGpuSwitch is { } confirm)
+            {
+                bool ok = await confirm(
+                    "切换显卡模式",
+                    $"确认切换到「{(discrete ? "独显直连" : "混合输出")}」？该切换需要重启系统后才能生效。");
+                if (!ok) return;
+            }
+
+            _gpuDiscrete = discrete;
+            _gpuPending = false;
+            NotifyGpuChanged();
+
+            bool written = await Task.Run(() => _wmi.RequestGpuModeToggle());
+            if (written)
+            {
+                _gpuPending = true;
+                UpdateGpuStatus();
+            }
+            else
+            {
+                _gpuDiscrete = !discrete;
+                GpuStatusText = $"切换请求失败：{_wmi.LastError ?? "未知错误"}";
+            }
+        }
+        finally
+        {
+            _gpuBusy = false;
+            NotifyGpuChanged();
+        }
+    }
+
+    /// <summary>Set by the shell: asks the user to confirm a GPU mode switch.</summary>
+    public Func<string, string, Task<bool>>? ConfirmGpuSwitch { get; set; }
+
+    private void ApplyGpuState(bool? discrete, bool? supported)
+    {
+        _gpuSupported = supported;
+        if (discrete is { } d)
+            _gpuDiscrete = d;
+        NotifyGpuChanged();
+        UpdateGpuStatus();
+    }
+
+    private void UpdateGpuStatus()
+    {
+        if (_gpuSupported is not true)
+        {
+            GpuStatusText = _gpuSupported == false
+                ? "当前机型不支持显卡模式切换"
+                : "无法确认显卡模式支持状态";
+            return;
+        }
+        if (_gpuDiscrete is not { } d)
+        {
+            GpuStatusText = "无法读取显卡模式（EC 无响应）";
+            return;
+        }
+        string mode = d ? "独显直连" : "混合输出";
+        GpuStatusText = _gpuPending
+            ? $"{mode} · 已请求切换，重启后生效"
+            : $"当前：{mode}";
+    }
+
+    private void NotifyGpuChanged()
+    {
+        OnPropertyChanged(nameof(GpuHybridSelected));
+        OnPropertyChanged(nameof(GpuDiscreteSelected));
+        OnPropertyChanged(nameof(GpuSwitchEnabled));
     }
 
     // ---------- scenario selection ----------

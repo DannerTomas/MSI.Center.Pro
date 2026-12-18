@@ -12,6 +12,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- header -->
@@ -121,6 +122,37 @@
                 <ToggleButton Grid.Column="2" VerticalAlignment="Center"
                               Style="{StaticResource MaterialDesignSwitchToggleButton}"
                               IsChecked="{Binding CoolerBoost, Mode=TwoWay}" />
+            </Grid>
+        </materialDesign:Card>
+
+        <!-- GPU mode switch -->
+        <materialDesign:Card Grid.Row="3" UniformCornerRadius="8" Padding="24,16" Tag="enter"
+                             Margin="9,14,9,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <materialDesign:PackIcon Kind="IntegratedCircuitChip" Width="26" Height="26"
+                                         VerticalAlignment="Center" Opacity="0.8" />
+                <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center">
+                    <TextBlock Text="显卡模式" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" />
+                    <TextBlock Text="{Binding GpuStatusText}"
+                               Style="{StaticResource MaterialDesignCaptionTextBlock}"
+                               Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <RadioButton GroupName="GpuMode" Content="混合输出"
+                                 Style="{StaticResource MaterialDesignChoiceChipPrimaryRadioButton}"
+                                 IsChecked="{Binding GpuHybridSelected, Mode=TwoWay}"
+                                 IsEnabled="{Binding GpuSwitchEnabled}"
+                                 Margin="0,0,8,0" />
+                    <RadioButton GroupName="GpuMode" Content="独显直连"
+                                 Style="{StaticResource MaterialDesignChoiceChipPrimaryRadioButton}"
+                                 IsChecked="{Binding GpuDiscreteSelected, Mode=TwoWay}"
+                                 IsEnabled="{Binding GpuSwitchEnabled}" />
+                </StackPanel>
             </Grid>
         </materialDesign:Card>
     </Grid>
